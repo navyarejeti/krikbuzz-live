@@ -7,7 +7,8 @@ import { WebSocketServer } from 'ws';
 import { pool } from './db';
 import { schema } from './schema';
 import { authRouter } from './routes/auth';
-import { requireAuth, requireRole } from './auth';
+import { matchesRouter } from './routes/matches';
+import { startSimulator } from './simulator';
 
 const app = express();
 app.use(cors());
@@ -17,13 +18,8 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 app.use('/api/auth', authRouter);
+app.use('/api/matches', matchesRouter);
 
-// Placeholder so roles can be tested now; the real simulator control comes later.
-app.post('/api/matches/:id/simulate', requireAuth, requireRole('admin'), (_req, res) => {
-  res.json({ ok: true });
-});
-
-// Express 5 sends errors thrown in async handlers here: a clean 500, no stack trace to the client.
 // Errors that carry a 4xx status (e.g. malformed JSON from express.json) keep it.
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   const status = Number(err?.status ?? err?.statusCode) || 500;
@@ -55,13 +51,17 @@ async function seedAdmin() {
   await pool.query(
     `INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, 'Admin', 'admin')
      ON CONFLICT (email) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash`,
-    [ADMIN_EMAIL.trim().toLowerCase(), hash]
+    [ADMIN_EMAIL.trim().toLowerCase(), hash],
   );
 }
 
 async function main() {
   await pool.query(schema);
   await seedAdmin();
+  if (process.env.SIMULATOR_ENABLED !== 'false') {
+    // Runs in the background; the server answers requests while the simulator works.
+    startSimulator().catch((e) => console.error('simulator failed to start', e));
+  }
   // The host assigns the port; 4000 is only the local default.
   const port = Number(process.env.PORT) || 4000;
   server.listen(port, () => console.log(`listening on ${port}`));
