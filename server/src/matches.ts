@@ -158,9 +158,10 @@ export async function currentScoreboard(matchId: string) {
   const m = await pool.query('SELECT * FROM matches WHERE id = $1', [matchId]);
   if (m.rowCount === 0) throw new NotFoundError(`match ${matchId} not found`);
   const row = m.rows[0];
+  // Read through the same seq as the match position, even if another ball commits between queries.
   const inn = await pool.query(
-    'SELECT * FROM balls WHERE match_id = $1 AND cycle = $2 AND innings = $3 ORDER BY seq',
-    [matchId, row.cycle, row.innings],
+    'SELECT * FROM balls WHERE match_id = $1 AND cycle = $2 AND innings = $3 AND seq <= $4 ORDER BY seq',
+    [matchId, row.cycle, row.innings, row.last_seq],
   );
   return {
     matchId,

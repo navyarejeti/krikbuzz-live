@@ -6,7 +6,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsx --test test/cricket.test.ts"
+    "test": "node --import tsx --test test/cricket.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

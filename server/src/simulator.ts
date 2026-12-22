@@ -1,5 +1,5 @@
 import { pool } from './db';
-import { ensureMatch, playBall } from './matches';
+import { playBall } from './matches';
 
 export const DEMO_MATCH_ID = 'demo';
 const INTERVAL_MS = 2000;       // one ball every 2 s, under the 3 s limit
@@ -11,8 +11,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // Runs the demo match forever. Only the instance holding the advisory lock plays balls,
 // so a second instance (later, for G1) stays idle and takes over if the first one dies.
 export async function startSimulator(): Promise<void> {
-  await ensureMatch(DEMO_MATCH_ID, 'Demo match');
-
   // A session-level lock lasts as long as this connection, so keep the client for the process lifetime.
   const lockClient = await pool.connect();
   for (;;) {

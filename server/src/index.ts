@@ -8,7 +8,8 @@ import { pool } from './db';
 import { schema } from './schema';
 import { authRouter } from './routes/auth';
 import { matchesRouter } from './routes/matches';
-import { startSimulator } from './simulator';
+import { ensureMatch } from './matches';
+import { DEMO_MATCH_ID, startSimulator } from './simulator';
 
 const app = express();
 app.use(cors());
@@ -58,6 +59,7 @@ async function seedAdmin() {
 async function main() {
   await pool.query(schema);
   await seedAdmin();
+  await ensureMatch(DEMO_MATCH_ID, 'Demo match');
   if (process.env.SIMULATOR_ENABLED !== 'false') {
     // Runs in the background; the server answers requests while the simulator works.
     startSimulator().catch((e) => console.error('simulator failed to start', e));
