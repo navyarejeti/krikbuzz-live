@@ -1,5 +1,6 @@
+import { EventEmitter } from 'node:events';
 import { pool } from './db';
-import { BallRow, Delivery, Positions, rollDelivery, scoreboard, startPositions, step } from './game/cricket';
+import { BallRow, Delivery, Positions, Scoreboard, rollDelivery, scoreboard, startPositions, step } from './game/cricket';
 import { sidesFor } from './game/names';
 
 // The JSON shape of one ball, as the API returns it.
@@ -22,6 +23,28 @@ export interface BallJson {
 }
 
 export class NotFoundError extends Error {}
+
+export interface ScoreSnapshot extends Scoreboard {
+  matchId: string;
+  cycle: number;
+  innings: number;
+  target: number | null;
+  lastSeq: number;
+}
+
+const ballEvents = new EventEmitter();
+
+export function onBallCommitted(listener: (ball: BallJson, score: ScoreSnapshot) => void) {
+  ballEvents.on('ball', listener);
+  return () => ballEvents.off('ball', listener);
+}
+
+export function parseSince(raw: unknown): number | null {
+  if (raw === undefined) return 0;
+  if (typeof raw !== 'string' || raw.length === 0 || /\D/.test(raw)) return null;
+  const since = Number(raw);
+  return Number.isSafeInteger(since) ? since : null;
+}
 
 export async function ensureMatch(id: string, title: string): Promise<void> {
   const start = startPositions();
@@ -79,6 +102,8 @@ function toBallRow(r: any): BallRow {
 // simulator loop and the admin endpoint take turns and every seq is unique and in order.
 export async function playBall(matchId: string, rng: () => number = Math.random, delivery?: Delivery): Promise<BallJson> {
   const client = await pool.connect();
+  let ball: BallJson;
+  let score: ScoreSnapshot;
   try {
     await client.query('BEGIN');
     const m = await client.query('SELECT * FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
@@ -121,20 +146,27 @@ export async function playBall(matchId: string, rng: () => number = Math.random,
       [matchId, n.cycle, n.innings, n.striker, n.nonStriker, n.nextBat, n.target, seq],
     );
 
+    ball = toBallJson(matchId, inserted.rows[0]);
+    score = {
+      matchId, cycle: n.cycle, innings: n.innings, target: n.target, lastSeq: seq,
+      ...(result.inningsEnded ? scoreboard([]) : result.scoreAfter),
+    };
     await client.query('COMMIT');
-    return toBallJson(matchId, inserted.rows[0]);
   } catch (e) {
     await client.query('ROLLBACK');
     throw e;
   } finally {
     client.release();
   }
+  // A delivery to the socket is only eligible once replay can read the same committed ball.
+  ballEvents.emit('ball', ball, score);
+  return ball;
 }
 
-export async function listBalls(matchId: string, since: number): Promise<BallJson[]> {
+export async function listBalls(matchId: string, since: number, through = Number.MAX_SAFE_INTEGER, limit: number | null = null): Promise<BallJson[]> {
   const { rows } = await pool.query(
-    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq',
-    [matchId, since],
+    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 AND seq <= $3 ORDER BY seq LIMIT $4',
+    [matchId, since, through, limit],
   );
   return rows.map((r) => toBallJson(matchId, r));
 }
@@ -154,7 +186,7 @@ export async function listMatches() {
 }
 
 // Scoreboard for the innings being played right now.
-export async function currentScoreboard(matchId: string) {
+export async function currentScoreboard(matchId: string): Promise<ScoreSnapshot> {
   const m = await pool.query('SELECT * FROM matches WHERE id = $1', [matchId]);
   if (m.rowCount === 0) throw new NotFoundError(`match ${matchId} not found`);
   const row = m.rows[0];

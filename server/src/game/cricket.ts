@@ -107,6 +107,7 @@ export interface StepResult {
   ball: BallRow;
   next: Positions;
   inningsEnded: boolean;
+  scoreAfter: Scoreboard;
 }
 
 // Applies one delivery to the match. `inningsBalls` are the balls already bowled in
@@ -170,6 +171,7 @@ export function step(
       return {
         ball,
         inningsEnded: true,
+        scoreAfter: after,
         next: { cycle: pos.cycle, innings: 2, striker: 0, nonStriker: 1, nextBat: 2, target: after.runs + 1 },
       };
     }
@@ -177,6 +179,7 @@ export function step(
     return {
       ball,
       inningsEnded: true,
+      scoreAfter: after,
       next: { cycle: pos.cycle + 1, innings: 1, striker: 0, nonStriker: 1, nextBat: 2, target: null },
     };
   }
@@ -184,6 +187,7 @@ export function step(
   return {
     ball,
     inningsEnded: false,
+    scoreAfter: after,
     next: { cycle: pos.cycle, innings: pos.innings, striker, nonStriker, nextBat, target: pos.target },
   };
 }

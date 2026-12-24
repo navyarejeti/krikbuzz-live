@@ -1,0 +1,62 @@
+:root {
+  color: #182520;
+  background: #f3f4ee;
+  font-family: system-ui, sans-serif;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+p, h1, h2, h3, dl, dd, ol, ul { margin: 0; }
+.page-width { width: min(1060px, calc(100% - 40px)); margin-inline: auto; }
+.masthead { background: #142621; color: #f7f8f2; }
+.masthead-inner { min-height: 70px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.wordmark { font-size: 1.25rem; font-weight: 850; letter-spacing: -.055em; white-space: nowrap; }
+.wordmark span { color: #d4f776; }
+.connection { display: inline-flex; gap: 8px; align-items: center; color: #f4e8ce; font-weight: 700; font-size: .81rem; }
+.connection > span { width: 8px; height: 8px; border-radius: 50%; background: #e6b974; }
+.connection.connected { color: #e7f8ba; }
+.connection.connected > span { background: #d4f776; box-shadow: 0 0 0 4px #d4f77625; }
+.title-block { margin-block: 42px 27px; }
+.eyebrow { color: #47614a; font-size: .75rem; text-transform: uppercase; font-weight: 800; letter-spacing: .13em; margin-bottom: 8px; }
+h1 { font-size: clamp(2rem, 6vw, 3.3rem); letter-spacing: -.055em; line-height: 1.03; }
+h1 span { color: #617063; font-size: .62em; }
+.match-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; gap: 20px; padding-bottom: 40px; }
+.scorecard { position: relative; border-radius: 22px; overflow: hidden; color: #f7f8ef; background: radial-gradient(ellipse at top right, #294b37, #182d25 72%); padding: clamp(20px, 4vw, 36px); }
+.scorecard h2, .feed h2 { font-size: 1.2rem; letter-spacing: -.025em; }
+.scorecard > p { margin-top: 12px; }
+.scorecard .innings { margin-top: 24px; color: #d2e1d2; font-size: .92rem; }
+.scoreline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 14px; margin-block: 3px 18px; }
+.scoreline strong { font-size: clamp(3.8rem, 9vw, 5.3rem); letter-spacing: -.08em; line-height: 1; font-variant-numeric: tabular-nums; }
+.scoreline strong span { color: #a9c594; padding-inline: .05em; }
+.scoreline > span { color: #d2e1d2; white-space: nowrap; }
+.score-stats { display: flex; gap: 24px; border-block: 1px solid #acceb048; padding-block: 15px; }
+.score-stats dt { color: #c7d9cc; font-size: .78rem; }
+.score-stats dd { font-size: 1.22rem; font-weight: 780; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.recent { margin-top: 19px; }
+.recent h3 { color: #d2e1d2; font-size: .78rem; font-weight: 650; margin-bottom: 10px; }
+.recent p, .notice { color: #d2e1d2; font-size: .85rem; }
+.recent-balls { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; }
+.ball-mark { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 100%; color: #2e4535; background: #e9eee5; font-size: .83rem; font-weight: 800; }
+.ball-mark.boundary { background: #def4ac; color: #2a430a; }
+.ball-mark.wicket { background: #f9d8d5; color: #782523; }
+.ball-mark.extra { background: #f6e9d1; color: #624720; }
+.feed { background: #fdfdf9; border: 1px solid #dde2d7; border-radius: 22px; overflow: hidden; }
+.feed-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 19px 23px; }
+.feed-heading span, .delivery-over { color: #506157; font-size: .76rem; }
+.deliveries { padding: 0; list-style: none; }
+.delivery { border-top: 1px solid #e8ece3; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 23px; }
+.delivery-result { font-weight: 740; font-size: .92rem; }
+.delivery-players { color: #506157; font-size: .79rem; margin-top: 3px; }
+.delivery-over { text-align: right; }
+.empty { color: #506157; padding: 17px 23px 25px; border-top: 1px solid #e8ece3; }
+button { margin-top: 16px; padding: 9px 16px; border: 0; border-radius: 8px; background: #d4f776; color: #203417; cursor: pointer; font: inherit; font-weight: 750; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+
+@media (max-width: 700px) {
+  .page-width { width: calc(100% - 28px); }
+  .masthead-inner { min-height: 58px; }
+  .title-block { margin-block: 24px 18px; }
+  .match-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .feed-heading, .delivery { padding-inline: 14px; }
+}

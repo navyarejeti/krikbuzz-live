@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "Krikbuzz Live API and WebSocket hub",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "dev": "npm run build:web && tsx watch src/index.ts",
+    "build": "tsc && npm run build:web",
+    "build:web": "tsc -p web/tsconfig.json && vite build web --outDir ../dist/web --emptyOutDir",
     "start": "node dist/index.js",
     "test": "node --import tsx --test test/cricket.test.ts"
   },
@@ -15,6 +16,8 @@
     "express": "^5.3.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "ws": "^8.23.4"
   },
   "devDependencies": {
@@ -23,9 +26,12 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vite": "^6.4.6"
   },
   "private": true,
   "engines": {

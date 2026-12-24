@@ -7,6 +7,7 @@ Built for India AI Open Round 2 (Full Stack Developer, Build level).
 
 ```
 server/    API + WebSocket hub (Node, TypeScript, Express 5, ws, Postgres)
+server/web/  React + Vite match centre, served by Express at /
 scripts/   contract checks against a running server
 ```
 
@@ -16,11 +17,11 @@ scripts/   contract checks against a running server
 cd server
 npm install
 cp .env.example .env   # fill in DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
-npm run dev            # http://localhost:4000
+npm run dev            # open http://localhost:4000 for the match centre
 npm test               # cricket rules: scoreboard, overs, innings, wickets
 ```
 
-The demo match starts on its own when the server starts. Set `SIMULATOR_ENABLED=false` to turn it off locally.
+The demo match starts on its own when the server starts. Set `SIMULATOR_ENABLED=false` to turn it off locally. On Railway, build and start from `server/` with `npm run build` and `npm start`. The build includes the match centre and uses the same public origin for the page, API and WebSocket.
 
 ## Check the contract
 
@@ -28,6 +29,8 @@ The demo match starts on its own when the server starts. Set `SIMULATOR_ENABLED=
 API=http://localhost:4000 ADMIN_EMAIL=... ADMIN_PASSWORD=... ./scripts/contract.sh
 node scripts/ws-check.mjs http://localhost:4000
 ```
+
+The WebSocket check opens 50 viewers plus a reconnecting viewer. It verifies sequence order, publish-to-receive latency (using synced test/server clocks), and replay against the REST history.
 
 ## Endpoints
 
@@ -40,7 +43,7 @@ node scripts/ws-check.mjs http://localhost:4000
 | GET | `/api/matches/:id/balls?since=<seq>` | none | `{ balls: [...] }`: every ball with `seq` > since, in order; 400 if since is not a whole number; 404 for an unknown match |
 | GET | `/api/matches/:id/scoreboard` | none | runs, wickets, overs, run rate, extras for the innings in play |
 | POST | `/api/matches/:id/simulate` | admin | plays the next ball now and returns it; 401 without a token, 403 for a fan |
-| WS | `/ws?matchId=<id>&since=<seq>` | none | sends a `hello` message (the ball feed comes on day 3) |
+| WS | `/ws?matchId=<id>&since=<seq>` | none | sends `type: "ball"` for each missed ball in order, then `type: "ready"` with a scoreboard, then live `type: "ball"` frames |
 
 Each ball has `seq`, `cycle`, `innings`, `over`, `ball` (legal ball number in the over, null for wides and no-balls), `legal`, `runsOffBat`, `extraType`, `extraRuns`, `runs`, `wicket`, `batter`, `bowler` and `dismissed`.
 
@@ -66,6 +69,11 @@ Each ball has `seq`, `cycle`, `innings`, `over`, `ball` (legal ball number in th
 - **Restart-safe:** the position is stored in the `matches` row, so a restart carries on from the last `seq`.
 - **One instance plays the demo:** a Postgres advisory lock. A second instance stays idle until the first stops. This is groundwork for two instances (G1).
 - **Writes are serialised:** each ball is written in a transaction that locks the match row (`SELECT ... FOR UPDATE`), so the timer and the admin endpoint can't write the same `seq`.
+
+**Live feed and reconnect**
+- A connection joins its match room before reading the scoreboard snapshot. The snapshot's `lastSeq` fixes the end of replay. Balls through that sequence come from PostgreSQL in pages. Live balls that arrive during replay are buffered, then anything already replayed is skipped.
+- The server publishes after the transaction commits. Live frames include `scoreboard`, which uses the same cricket rules as REST, and `publishedAt` for measuring latency. One serialised frame is shared across the match room. The hub currently runs on one instance.
+- The browser starts from a score and recent history, then connects with `since` equal to the last delivered sequence. Reconnecting preserves that cursor. An unexpected gap triggers REST catch-up. Slow or disconnected clients can replay from PostgreSQL.
 
 **Planned rules (decided now, built on day 4)**
 - **Predictions lock at the over's first delivery**, including a wide. Late predictions return 409.

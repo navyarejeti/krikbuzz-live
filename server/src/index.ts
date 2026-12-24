@@ -1,15 +1,16 @@
 import 'dotenv/config';
 import http from 'node:http';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
-import { WebSocketServer } from 'ws';
 import { pool } from './db';
 import { schema } from './schema';
 import { authRouter } from './routes/auth';
 import { matchesRouter } from './routes/matches';
 import { ensureMatch } from './matches';
 import { DEMO_MATCH_ID, startSimulator } from './simulator';
+import { attachLiveFeed } from './live';
 
 const app = express();
 app.use(cors());
@@ -20,6 +21,7 @@ app.get('/api/health', (_req, res) => {
 });
 app.use('/api/auth', authRouter);
 app.use('/api/matches', matchesRouter);
+app.use(express.static(path.join(__dirname, '../dist/web')));
 
 // Errors that carry a 4xx status (e.g. malformed JSON from express.json) keep it.
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -30,18 +32,7 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 
 // API and WebSocket share one HTTP server, because the host exposes a single port.
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
-
-wss.on('connection', (ws, req) => {
-  const url = new URL(req.url ?? '', 'http://localhost');
-  ws.send(JSON.stringify({
-    type: 'hello',
-    matchId: url.searchParams.get('matchId'),
-    since: Number(url.searchParams.get('since') ?? 0),
-  }));
-  // Echo for now; replaced by the real hub on day 3.
-  ws.on('message', (m) => ws.send(m.toString()));
-});
+attachLiveFeed(server);
 
 // The admin account comes from environment variables, so it never appears in code
 // and the admin role cannot be reached through signup.
