@@ -11,13 +11,14 @@ import { matchesRouter } from './routes/matches';
 import { ensureMatch } from './matches';
 import { DEMO_MATCH_ID, startSimulator } from './simulator';
 import { attachLiveFeed } from './live';
+import { geminiModerationStatus, probeGeminiModeration } from './moderation';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
+  res.set('X-Gemini-Moderation', geminiModerationStatus()).json({ status: 'ok' });
 });
 app.use('/api/auth', authRouter);
 app.use('/api/matches', matchesRouter);
@@ -58,6 +59,7 @@ async function main() {
   // The host assigns the port; 4000 is only the local default.
   const port = Number(process.env.PORT) || 4000;
   server.listen(port, () => console.log(`listening on ${port}`));
+  void probeGeminiModeration();
 }
 
 main().catch((e) => {

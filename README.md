@@ -91,6 +91,7 @@ Each ball has `seq`, `cycle`, `innings`, `over`, `ball` (legal ball number in th
 - A PostgreSQL sliding window allows five submissions per fan in ten seconds. Moderated attempts count toward the limit, with no database transaction held while waiting for the model.
 - Obvious abuse and messages classified as abusive by the local model return 422. Set `GEMINI_API_KEY` on the server for a hosted review of messages that pass the local screen. `GEMINI_MODEL` is optional. On an unavailable key, timeout or provider error, the local classifier decision applies. The local model uses a small English training sample, so its language coverage is limited.
 - Only accepted messages are stored and broadcast. The chat history and leaderboard reload when a viewer reconnects.
+- `GET /api/health` includes the `X-Gemini-Moderation` response header. `ready` means Gemini returned a valid allow verdict for a fixed startup probe. The request does not save or broadcast a chat message.
 
 **Schema**
 - Created at startup with `CREATE TABLE IF NOT EXISTS`, so a fresh database needs no manual step.
