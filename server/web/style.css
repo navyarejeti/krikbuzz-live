@@ -60,3 +60,39 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
   .match-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .feed-heading, .delivery { padding-inline: 14px; }
 }
+
+.match-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; font-weight: 700; font-size: .88rem; }
+a { color: #345b35; text-underline-offset: 3px; }
+a:focus-visible, .fan-panel button:focus-visible, .fan-panel input:focus-visible, .chat-log:focus-visible { outline: 2px solid #2b6144; outline-offset: 3px; }
+.deliveries { max-height: 265px; overflow-y: auto; }
+.match-layout { padding-bottom: 20px; }
+.fan-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 20px; padding-bottom: 40px; }
+.fan-layout > div { display: grid; gap: 15px; align-content: start; }
+.fan-panel { padding: 19px 23px; background: #fdfdf9; border: 1px solid #dde2d7; border-radius: 20px; }
+.fan-panel h2 { font-size: 1.15rem; margin-bottom: 10px; }
+.fan-panel p { font-size: .9rem; margin-block: 6px; }
+.fan-panel .muted { color: #526156; font-size: .8rem; }
+.fan-panel button { margin: 0; }
+.fan-panel button:disabled { cursor: default; background: #e9eee1; color: #54634b; }
+.fan-panel button[aria-pressed='true'] { background: #345b35; color: #fff; }
+.fan-panel .quiet { background: #eff1e9; }
+.fan-panel .fan-error { color: #882424; }
+.bucket-options, .actions, .account-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
+.account-row { justify-content: space-between; }
+.ranking { padding-left: 24px; }
+.ranking li { padding: 8px 0; border-bottom: 1px solid #e8ece3; overflow-wrap: anywhere; }
+.ranking strong { float: right; margin-left: 8px; }
+.chat-log { max-height: 220px; overflow: auto; margin-bottom: 12px; }
+.chat-log ul { padding: 0; list-style: none; }
+.chat-log li { padding-block: 8px; border-bottom: 1px solid #e8ece3; overflow-wrap: anywhere; }
+.chat-log li p { margin-bottom: 0; }
+.fan-panel label { display: grid; gap: 4px; font-size: .82rem; font-weight: 700; }
+.fan-panel input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #adbbaa; border-radius: 8px; color: inherit; font: inherit; background: #fff; }
+.chat-form .actions { flex-wrap: nowrap; margin-block: 4px; }
+.account-form { display: grid; gap: 8px; }
+
+@media (max-width: 700px) {
+  .fan-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .fan-panel { padding-inline: 16px; }
+  .deliveries { max-height: 190px; }
+}

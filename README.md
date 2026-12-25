@@ -28,6 +28,8 @@ The demo match starts on its own when the server starts. Set `SIMULATOR_ENABLED=
 ```bash
 API=http://localhost:4000 ADMIN_EMAIL=... ADMIN_PASSWORD=... ./scripts/contract.sh
 node scripts/ws-check.mjs http://localhost:4000
+# Use a dedicated local Postgres database, with no production data.
+KRIKBUZZ_TEST_DATABASE_URL=postgres://... node server/test/fan-integration.mjs
 ```
 
 The WebSocket check opens 50 viewers plus a reconnecting viewer. It verifies sequence order, publish-to-receive latency (using synced test/server clocks), and replay against the REST history.
@@ -42,8 +44,13 @@ The WebSocket check opens 50 viewers plus a reconnecting viewer. It verifies seq
 | GET | `/api/matches` | none | `{ matches: [...] }` with id, cycle, innings, target, lastSeq |
 | GET | `/api/matches/:id/balls?since=<seq>` | none | `{ balls: [...] }`: every ball with `seq` > since, in order; 400 if since is not a whole number; 404 for an unknown match |
 | GET | `/api/matches/:id/scoreboard` | none | runs, wickets, overs, run rate, extras for the innings in play |
+| POST | `/api/matches/:id/predictions` | bearer | `{ innings, over, bucket }` with optional `cycle`; 201 `{ prediction }`, 409 for closed or duplicate picks |
+| GET | `/api/matches/:id/predictions` | bearer | `{ predictions: [...] }` with the signed-in fan's recent picks and results |
+| GET | `/api/matches/:id/leaderboard` | none | `{ leaderboard: [...] }` ranked by total points and correct picks |
+| POST | `/api/matches/:id/chat` | bearer | `{ text }`; 201 `{ message }`, 422 if blocked, 429 if rate-limited |
+| GET | `/api/matches/:id/chat` | none | `{ messages: [...] }` with the latest 50 accepted messages in order |
 | POST | `/api/matches/:id/simulate` | admin | plays the next ball now and returns it; 401 without a token, 403 for a fan |
-| WS | `/ws?matchId=<id>&since=<seq>` | none | sends `type: "ball"` for each missed ball in order, then `type: "ready"` with a scoreboard, then live `type: "ball"` frames |
+| WS | `/ws?matchId=<id>&since=<seq>` | none | missed `ball` frames, `ready`, then live `ball`, `chat` and `leaderboard` frames |
 
 Each ball has `seq`, `cycle`, `innings`, `over`, `ball` (legal ball number in the over, null for wides and no-balls), `legal`, `runsOffBat`, `extraType`, `extraRuns`, `runs`, `wicket`, `batter`, `bowler` and `dismissed`.
 
@@ -75,11 +82,15 @@ Each ball has `seq`, `cycle`, `innings`, `over`, `ball` (legal ball number in th
 - The server publishes after the transaction commits. Live frames include `scoreboard`, which uses the same cricket rules as REST, and `publishedAt` for measuring latency. One serialised frame is shared across the match room. The hub currently runs on one instance.
 - The browser starts from a score and recent history, then connects with `since` equal to the last delivered sequence. Reconnecting preserves that cursor. An unexpected gap triggers REST catch-up. Slow or disconnected clients can replay from PostgreSQL.
 
-**Planned rules (decided now, built on day 4)**
-- **Predictions lock at the over's first delivery**, including a wide. Late predictions return 409.
-- **Prediction uniqueness** is `(user_id, match_id, cycle, innings, over)`, so the second loop doesn't collide with the first.
-- **An over cut short by the end of an innings is void**: nobody scores points for it, because fans predicted a full over.
-- **Over numbering starts at 1**, as above. "3 for the next one" means the adjacent bucket.
+**Predictions**
+- The first delivery locks the over, including a wide. While the current over is underway, picks open for the following over. When a fifth over starts, the first over of the next innings opens. The browser sends `cycle` so a stale tab cannot accidentally predict a later demo loop.
+- Both prediction writes and ball writes lock the same match row. A unique database key allows one pick per fan, match, cycle, innings and over. Late and duplicate requests return 409.
+- Scoring runs in the sixth legal ball's transaction, including extras in the run total. The right bucket earns 10 points, an adjacent bucket earns 3, and other picks earn 0. An incomplete or unplayed over in an innings that has ended is void. Scores accumulate across cycles on the match leaderboard.
+
+**Fan chat**
+- A PostgreSQL sliding window allows five submissions per fan in ten seconds. Moderated attempts count toward the limit, with no database transaction held while waiting for the model.
+- Obvious abuse and messages classified as abusive by the local model return 422. Set `GEMINI_API_KEY` on the server for a hosted review of messages that pass the local screen. `GEMINI_MODEL` is optional. On an unavailable key, timeout or provider error, the local classifier decision applies. The local model uses a small English training sample, so its language coverage is limited.
+- Only accepted messages are stored and broadcast. The chat history and leaderboard reload when a viewer reconnects.
 
 **Schema**
 - Created at startup with `CREATE TABLE IF NOT EXISTS`, so a fresh database needs no manual step.

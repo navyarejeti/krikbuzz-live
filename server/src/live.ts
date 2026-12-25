@@ -1,6 +1,8 @@
 import { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { currentScoreboard, listBalls, NotFoundError, onBallCommitted, parseSince } from './matches';
+import { onChatPosted } from './chat';
+import { getLeaderboard } from './predictions';
 
 const REPLAY_PAGE = 200;
 const MAX_PENDING_BALLS = 2000;
@@ -83,6 +85,17 @@ export function attachLiveFeed(server: Server) {
   const rooms = new Map<string, Set<Viewer>>();
   const pinged = new WeakSet<WebSocket>();
 
+  function broadcast(matchId: string, message: object) {
+    const room = rooms.get(matchId);
+    if (!room?.size) return;
+    const frame = JSON.stringify(message);
+    for (const { socket } of room) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      if (socket.bufferedAmount > MAX_BUFFERED_BYTES) socket.terminate();
+      else socket.send(frame);
+    }
+  }
+
   hub.on('connection', (socket, req) => {
     socket.on('error', () => socket.terminate());
     socket.on('pong', () => pinged.delete(socket));
@@ -107,12 +120,18 @@ export function attachLiveFeed(server: Server) {
     void sync(viewer);
   });
 
-  const unsubscribe = onBallCommitted((ball, scoreboard) => {
+  const unsubscribe = onBallCommitted((ball, scoreboard, predictionsChanged) => {
     const room = rooms.get(ball.matchId);
     if (!room?.size) return;
     const frame = JSON.stringify({ type: 'ball', ...ball, scoreboard, publishedAt: Date.now() });
     for (const viewer of room) offer(viewer, ball.seq, frame);
+    if (predictionsChanged) {
+      void getLeaderboard(ball.matchId).then((leaderboard) => {
+        broadcast(ball.matchId, { type: 'leaderboard', leaderboard, throughSeq: ball.seq });
+      }).catch((error) => console.error('leaderboard broadcast failed', error));
+    }
   });
+  const unsubscribeChat = onChatPosted((message) => broadcast(message.matchId, { type: 'chat', message }));
 
   const heartbeat = setInterval(() => {
     for (const socket of hub.clients) {
@@ -127,6 +146,7 @@ export function attachLiveFeed(server: Server) {
   heartbeat.unref();
   hub.once('close', () => {
     unsubscribe();
+    unsubscribeChat();
     clearInterval(heartbeat);
   });
 }

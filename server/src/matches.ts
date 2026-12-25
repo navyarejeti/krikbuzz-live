@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { pool } from './db';
 import { BallRow, Delivery, Positions, Scoreboard, rollDelivery, scoreboard, startPositions, step } from './game/cricket';
 import { sidesFor } from './game/names';
+import { settlePredictions } from './predictions';
 
 // The JSON shape of one ball, as the API returns it.
 export interface BallJson {
@@ -34,7 +35,7 @@ export interface ScoreSnapshot extends Scoreboard {
 
 const ballEvents = new EventEmitter();
 
-export function onBallCommitted(listener: (ball: BallJson, score: ScoreSnapshot) => void) {
+export function onBallCommitted(listener: (ball: BallJson, score: ScoreSnapshot, predictionsChanged: boolean) => void) {
   ballEvents.on('ball', listener);
   return () => ballEvents.off('ball', listener);
 }
@@ -104,6 +105,7 @@ export async function playBall(matchId: string, rng: () => number = Math.random,
   const client = await pool.connect();
   let ball: BallJson;
   let score: ScoreSnapshot;
+  let predictionsChanged: boolean;
   try {
     await client.query('BEGIN');
     const m = await client.query('SELECT * FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
@@ -151,6 +153,7 @@ export async function playBall(matchId: string, rng: () => number = Math.random,
       matchId, cycle: n.cycle, innings: n.innings, target: n.target, lastSeq: seq,
       ...(result.inningsEnded ? scoreboard([]) : result.scoreAfter),
     };
+    predictionsChanged = await settlePredictions(client, matchId, b, inningsBalls, result.inningsEnded);
     await client.query('COMMIT');
   } catch (e) {
     await client.query('ROLLBACK');
@@ -159,7 +162,7 @@ export async function playBall(matchId: string, rng: () => number = Math.random,
     client.release();
   }
   // A delivery to the socket is only eligible once replay can read the same committed ball.
-  ballEvents.emit('ball', ball, score);
+  ballEvents.emit('ball', ball, score, predictionsChanged);
   return ball;
 }
 

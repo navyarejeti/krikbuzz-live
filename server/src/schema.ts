@@ -43,4 +43,33 @@ CREATE TABLE IF NOT EXISTS balls (
   PRIMARY KEY (match_id, seq)
 );
 CREATE INDEX IF NOT EXISTS balls_innings ON balls (match_id, cycle, innings);
+
+CREATE TABLE IF NOT EXISTS predictions (
+  match_id      TEXT NOT NULL REFERENCES matches(id),
+  cycle         INT NOT NULL,
+  innings       INT NOT NULL CHECK (innings IN (1, 2)),
+  over          INT NOT NULL CHECK (over > 0),
+  user_id       INT NOT NULL REFERENCES users(id),
+  bucket        TEXT NOT NULL CHECK (bucket IN ('0-5', '6-10', '11+')),
+  points        SMALLINT CHECK (points IN (0, 3, 10)),
+  actual_runs   INT,
+  voided        BOOLEAN NOT NULL DEFAULT false,
+  PRIMARY KEY (match_id, cycle, innings, over, user_id)
+);
+CREATE INDEX IF NOT EXISTS predictions_by_fan ON predictions (match_id, user_id, cycle DESC, innings DESC, over DESC);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id            BIGSERIAL PRIMARY KEY,
+  match_id      TEXT NOT NULL REFERENCES matches(id),
+  user_id       INT NOT NULL REFERENCES users(id),
+  text          TEXT NOT NULL CHECK (char_length(text) BETWEEN 1 AND 280),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chat_by_match ON chat_messages (match_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS chat_attempts (
+  user_id       INT NOT NULL REFERENCES users(id),
+  attempted_at  TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS chat_attempts_by_fan ON chat_attempts (user_id, attempted_at);
 `;

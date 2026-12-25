@@ -1,6 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import type { BallJson } from '../src/matches';
 import { RECENT_BALLS, useMatchFeed } from './useMatchFeed';
+import { nextPredictableOver } from '../src/game/prediction-rules';
+import { AccountPanel, ChatPanel, LeaderboardPanel, PredictionPanel, useFanSession } from './fanPanels';
 import './style.css';
 
 const teams = ['Blue Tigers', 'Red Falcons'];
@@ -38,10 +40,12 @@ function FeedItem({ ball }: { ball: BallJson }) {
 }
 
 function App() {
-  const { score, balls, connection, retry } = useMatchFeed();
+  const { score, balls, connection, retry, chat, appendChat, leaderboard, communityState, predictionRevision } = useMatchFeed();
+  const { session, save } = useFanSession();
   const inInnings = balls.filter((ball) => ball.cycle === score?.cycle && ball.innings === score.innings);
   const recent = inInnings.slice(-6);
   const newestFirst = [...balls].reverse();
+  const target = score ? nextPredictableOver({ cycle: score.cycle, innings: score.innings }, newestFirst[0]) : null;
 
   return (
     <>
@@ -57,6 +61,9 @@ function App() {
         <div className="title-block">
           <p className="eyebrow">Demo match</p>
           <h1>Blue Tigers <span>vs</span> Red Falcons</h1>
+          <nav className="match-nav" aria-label="Match sections">
+            <a href="#score-heading">Score</a><a href="#prediction-heading">Predictions</a><a href="#chat-heading">Fan chat</a>
+          </nav>
         </div>
         <div className="match-layout">
           <section className="scorecard" aria-labelledby="score-heading">
@@ -101,6 +108,16 @@ function App() {
               </ol>
             ) : <p className="empty">Deliveries will appear here as the match starts.</p>}
           </section>
+        </div>
+        <div className="fan-layout">
+          <div>
+            <PredictionPanel session={session} target={target} revision={predictionRevision} live={connection === 'Live'} />
+            <LeaderboardPanel leaderboard={leaderboard} state={communityState} />
+          </div>
+          <div>
+            <ChatPanel session={session} messages={chat} state={communityState} append={appendChat} />
+            <AccountPanel session={session} save={save} />
+          </div>
         </div>
       </main>
     </>

@@ -1,18 +1,31 @@
 import { useEffect, useState } from 'react';
 import type { BallJson, ScoreSnapshot } from '../src/matches';
+import type { ChatMessage } from '../src/chat';
+import type { LeaderboardEntry } from '../src/predictions';
 
-const MATCH = '/api/matches/demo';
+export const MATCH = '/api/matches/demo';
 export const RECENT_BALLS = 24;
 
 type Connection = 'Loading' | 'Connecting' | 'Catching up' | 'Live' | 'Reconnecting' | 'Offline' | 'Unavailable';
 type ReadyFrame = { type: 'ready'; scoreboard: ScoreSnapshot };
 type BallFrame = BallJson & { type: 'ball'; scoreboard?: ScoreSnapshot };
+type ChatFrame = { type: 'chat'; message: ChatMessage };
+type LeaderboardFrame = { type: 'leaderboard'; leaderboard: LeaderboardEntry[]; throughSeq: number };
+
+function mergeMessages(existing: ChatMessage[], added: ChatMessage[]) {
+  const byId = new Map([...existing, ...added].map((message) => [message.id, message]));
+  return [...byId.values()].sort((a, b) => a.id - b.id).slice(-50);
+}
 
 export function useMatchFeed() {
   const [score, setScore] = useState<ScoreSnapshot | null>(null);
   const [balls, setBalls] = useState<BallJson[]>([]);
   const [connection, setConnection] = useState<Connection>('Loading');
   const [attempt, setAttempt] = useState(0);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [communityState, setCommunityState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [predictionRevision, setPredictionRevision] = useState(0);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -22,11 +35,30 @@ export function useMatchFeed() {
     let lastSeq = 0;
     let hasSnapshot = false;
     let loading = false;
+    let leaderboardSeq = -1;
+    let communityRequest = 0;
 
     async function get<T>(path: string): Promise<T> {
       const response = await fetch(path, { signal: abort.signal, cache: 'no-store' });
       if (!response.ok) throw new Error(`Match request failed (${response.status})`);
       return response.json() as Promise<T>;
+    }
+
+    async function loadCommunity() {
+      const request = ++communityRequest;
+      const version = leaderboardSeq;
+      try {
+        const [history, leaders] = await Promise.all([
+          get<{ messages: ChatMessage[] }>(`${MATCH}/chat`),
+          get<{ leaderboard: LeaderboardEntry[] }>(`${MATCH}/leaderboard`),
+        ]);
+        if (abort.signal.aborted || request !== communityRequest) return;
+        setChat((current) => mergeMessages(current, history.messages));
+        if (version === leaderboardSeq) setLeaderboard(leaders.leaderboard);
+        setCommunityState('ready');
+      } catch {
+        if (!abort.signal.aborted && request === communityRequest) setCommunityState('error');
+      }
     }
 
     function scheduleReconnect() {
@@ -61,7 +93,7 @@ export function useMatchFeed() {
       };
       active.onmessage = (event) => {
         if (socket !== active) return;
-        const message = JSON.parse(event.data) as BallFrame | ReadyFrame;
+        const message = JSON.parse(event.data) as BallFrame | ReadyFrame | ChatFrame | LeaderboardFrame;
         if (message.type === 'ball') {
           if (message.seq <= lastSeq) return;
           if (message.seq !== lastSeq + 1) {
@@ -78,6 +110,14 @@ export function useMatchFeed() {
           setScore(message.scoreboard);
           setConnection('Live');
           failures = 0;
+          setPredictionRevision((value) => value + 1);
+          void loadCommunity();
+        } else if (message.type === 'chat') {
+          setChat((current) => mergeMessages(current, [message.message]));
+        } else if (message.type === 'leaderboard' && message.throughSeq > leaderboardSeq) {
+          leaderboardSeq = message.throughSeq;
+          setLeaderboard(message.leaderboard);
+          setPredictionRevision((value) => value + 1);
         }
       };
       active.onclose = (event) => {
@@ -140,5 +180,9 @@ export function useMatchFeed() {
     };
   }, [attempt]);
 
-  return { score, balls, connection, retry: () => setAttempt((value) => value + 1) };
+  return {
+    score, balls, connection, chat, leaderboard, communityState, predictionRevision,
+    appendChat: (message: ChatMessage) => setChat((current) => mergeMessages(current, [message])),
+    retry: () => setAttempt((value) => value + 1),
+  };
 }
