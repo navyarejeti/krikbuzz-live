@@ -49,8 +49,9 @@ The WebSocket check opens 50 viewers plus a reconnecting viewer. It verifies seq
 | GET | `/api/matches/:id/leaderboard` | none | `{ leaderboard: [...] }` ranked by total points and correct picks |
 | POST | `/api/matches/:id/chat` | bearer | `{ text }`; 201 `{ message }`, 422 if blocked, 429 if rate-limited |
 | GET | `/api/matches/:id/chat` | none | `{ messages: [...] }` with the latest 50 accepted messages in order |
+| POST | `/api/matches/:id/ask` | none | `{ question }` → `{ answer }`. Supports match score, run rate, wickets, extras, chase target, last delivery, player figures and match leaders |
 | POST | `/api/matches/:id/simulate` | admin | plays the next ball now and returns it; 401 without a token, 403 for a fan |
-| WS | `/ws?matchId=<id>&since=<seq>` | none | missed `ball` frames, `ready`, then live `ball`, `chat` and `leaderboard` frames |
+| WS | `/ws?matchId=<id>&since=<seq>` | none | missed `ball` frames, `ready`, then live `ball`, `commentary`, `chat` and `leaderboard` frames |
 
 Each ball has `seq`, `cycle`, `innings`, `over`, `ball` (legal ball number in the over, null for wides and no-balls), `legal`, `runsOffBat`, `extraType`, `extraRuns`, `runs`, `wicket`, `batter`, `bowler` and `dismissed`.
 
@@ -92,6 +93,11 @@ Each ball has `seq`, `cycle`, `innings`, `over`, `ball` (legal ball number in th
 - Obvious abuse and messages classified as abusive by the local model return 422. Set `GEMINI_API_KEY` on the server for a hosted review of messages that pass the local screen. `GEMINI_MODEL` is optional. On an unavailable key, timeout or provider error, the local classifier decision applies. The local model uses a small English training sample, so its language coverage is limited.
 - Only accepted messages are stored and broadcast. The chat history and leaderboard reload when a viewer reconnects.
 - `GET /api/health` includes the `X-Gemini-Moderation` response header. `ready` means Gemini returned a valid allow verdict for a fixed startup probe. The request does not save or broadcast a chat message.
+
+**Commentary and Ask**
+- New deliveries are marked for commentary in the ball transaction. The WebSocket sends the ball immediately. A background worker then writes the commentary to that ball's `(match_id, seq)` and broadcasts a separate `commentary` frame. Pending deliveries survive a restart. Replay and REST include any stored line. Balls recorded before this feature may have no line.
+- Gemini receives a delivery outcome stripped of names and scoreboard context. It writes a short reaction from a constrained vocabulary. The server validates it and appends the exact outcome. The resulting line is cached in PostgreSQL by delivery outcome, so repeat outcomes reuse it across matches and restarts. On provider errors or missing credentials the worker writes the verified outcome as fallback text. The `commentarySource` field distinguishes these cases.
+- Ask pins the current cycle and sequence at request time. Gemini routes the question to a supported intent, and common questions also have a rule-based fallback. Only the routing decision is cached. PostgreSQL aggregates the score and player statistics, and server templates render the answers. Questions outside the data get a refusal. The `X-Ask-Routing` header shows whether the provider or fallback handled the intent.
 
 **Schema**
 - Created at startup with `CREATE TABLE IF NOT EXISTS`, so a fresh database needs no manual step.

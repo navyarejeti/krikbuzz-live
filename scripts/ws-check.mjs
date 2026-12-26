@@ -92,7 +92,14 @@ try {
   const missed = balls.filter((ball) => ball.seq <= caughtUp.readySeq);
   assert.equal(missed.length, caughtUp.readySeq - missedAfter);
   for (const ball of missed) {
-    assert.deepEqual(caughtUp.received.get(ball.seq)?.message, { type: 'ball', ...ball });
+    // Commentary is written after delivery, so REST may already have a line absent during replay.
+    const { commentary, commentarySource, ...storedBall } = ball;
+    const { commentary: replayedLine, commentarySource: replayedSource, ...replayedBall } = caughtUp.received.get(ball.seq).message;
+    assert.deepEqual(replayedBall, { type: 'ball', ...storedBall });
+    if (replayedLine !== undefined) {
+      assert.equal(replayedLine, commentary);
+      assert.equal(replayedSource, commentarySource);
+    }
   }
   assert.ok(Number.isFinite(caughtUp.received.get(caughtUp.readySeq + 1)?.message.publishedAt));
 

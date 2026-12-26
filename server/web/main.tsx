@@ -2,10 +2,11 @@ import { createRoot } from 'react-dom/client';
 import type { BallJson } from '../src/matches';
 import { RECENT_BALLS, useMatchFeed } from './useMatchFeed';
 import { nextPredictableOver } from '../src/game/prediction-rules';
+import { TEAM_NAMES } from '../src/game/names';
 import { AccountPanel, ChatPanel, LeaderboardPanel, PredictionPanel, useFanSession } from './fanPanels';
+import { AskPanel } from './askPanel';
 import './style.css';
 
-const teams = ['Blue Tigers', 'Red Falcons'];
 const extras: Record<string, [string, string]> = {
   wide: ['Wd', 'Wide'],
   noball: ['Nb', 'No-ball'],
@@ -23,7 +24,7 @@ function describe(ball: BallJson): [string, string, string] {
   return [String(ball.runs), ball.runs ? runs : 'Dot ball', ''];
 }
 
-function FeedItem({ ball }: { ball: BallJson }) {
+function FeedItem({ ball, line }: { ball: BallJson; line?: string }) {
   const [mark, label, tone] = describe(ball);
   return (
     <li className="delivery">
@@ -31,6 +32,7 @@ function FeedItem({ ball }: { ball: BallJson }) {
       <div>
         <p className="delivery-result">{label}</p>
         <p className="delivery-players">{ball.bowler} to {ball.batter}</p>
+        {line && <p className="delivery-commentary">{line}</p>}
       </div>
       <span className="delivery-over">
         Over {ball.over}{ball.ball === null ? '' : ` · Ball ${ball.ball}`}
@@ -40,7 +42,7 @@ function FeedItem({ ball }: { ball: BallJson }) {
 }
 
 function App() {
-  const { score, balls, connection, retry, chat, appendChat, leaderboard, communityState, predictionRevision } = useMatchFeed();
+  const { score, balls, lines, connection, retry, chat, appendChat, leaderboard, communityState, predictionRevision } = useMatchFeed();
   const { session, save } = useFanSession();
   const inInnings = balls.filter((ball) => ball.cycle === score?.cycle && ball.innings === score.innings);
   const recent = inInnings.slice(-6);
@@ -62,7 +64,7 @@ function App() {
           <p className="eyebrow">Demo match</p>
           <h1>Blue Tigers <span>vs</span> Red Falcons</h1>
           <nav className="match-nav" aria-label="Match sections">
-            <a href="#score-heading">Score</a><a href="#prediction-heading">Predictions</a><a href="#chat-heading">Fan chat</a>
+            <a href="#score-heading">Score</a><a href="#prediction-heading">Predictions</a><a href="#chat-heading">Fan chat</a><a href="#ask-heading">Ask the match</a>
           </nav>
         </div>
         <div className="match-layout">
@@ -70,7 +72,7 @@ function App() {
             <h2 id="score-heading">Scoreboard</h2>
             {score ? (
               <>
-                <p className="innings">Innings {score.innings} · {teams[score.innings - 1]} batting</p>
+                <p className="innings">Innings {score.innings} · {TEAM_NAMES[score.innings - 1]} batting</p>
                 <div className="scoreline">
                   <strong aria-label={`${score.runs} runs for ${score.wickets} wickets`}>{score.runs}<span>/</span>{score.wickets}</strong>
                   <span>{score.overs} overs</span>
@@ -103,14 +105,15 @@ function App() {
               <span>Latest {RECENT_BALLS}</span>
             </header>
             {newestFirst.length ? (
-              <ol className="deliveries">
-                {newestFirst.map((ball) => <FeedItem key={ball.seq} ball={ball} />)}
+              <ol className="deliveries" tabIndex={0} aria-label="Recent ball-by-ball commentary">
+                {newestFirst.map((ball) => <FeedItem key={ball.seq} ball={ball} line={lines[ball.seq]?.commentary ?? ball.commentary} />)}
               </ol>
             ) : <p className="empty">Deliveries will appear here as the match starts.</p>}
           </section>
         </div>
         <div className="fan-layout">
           <div>
+            <AskPanel />
             <PredictionPanel session={session} target={target} revision={predictionRevision} live={connection === 'Live'} />
             <LeaderboardPanel leaderboard={leaderboard} state={communityState} />
           </div>

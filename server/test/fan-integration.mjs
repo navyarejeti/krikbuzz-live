@@ -20,6 +20,7 @@ const { issueToken } = await import('../dist/auth.js');
 const { ensureMatch, playBall } = await import('../dist/matches.js');
 const { attachLiveFeed } = await import('../dist/live.js');
 const { matchesRouter } = await import('../dist/routes/matches.js');
+const { startCommentaryWorker } = await import('../dist/commentary.js');
 
 const suffix = randomUUID();
 const id = `fan-test-${suffix}`;
@@ -34,6 +35,8 @@ app.use((error, _req, res, _next) => {
 const server = http.createServer(app);
 attachLiveFeed(server);
 const sockets = [];
+const realFetch = globalThis.fetch;
+let stopCommentary;
 
 try {
   await pool.query(schema);
@@ -56,7 +59,7 @@ try {
     const response = await fetch(`${origin}/api/matches/${id}${path}`, {
       method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
     });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, routing: response.headers.get('x-ask-routing'), body: await response.json() };
   }
   async function watch(matchId) {
     const socket = new WebSocket(`${origin.replace('http', 'ws')}/ws?matchId=${matchId}&since=0`);
@@ -90,8 +93,43 @@ try {
   assert.deepEqual(concurrent.map(({ status }) => status).sort(), [201, 409]);
   assert.equal((await pick(b, 1, 1, '6-10')).status, 201);
   assert.equal((await pick(c, 1, 1, '11+')).status, 201);
+
+  // Delay the first Gemini response on purpose and show that the live ball arrives anyway.
+  let releaseProvider;
+  const held = new Promise((resolve) => { releaseProvider = resolve; });
+  let askRequests = 0;
+  let wideRequests = 0;
+  process.env.GEMINI_API_KEY = 'integration-test-key';
+  globalThis.fetch = async (url, options) => {
+    if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) return realFetch(url, options);
+    const input = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
+    let output;
+    if (input.outcome) {
+      if (input.outcome.startsWith('Wide called')) {
+        wideRequests++;
+        if (wideRequests === 1) await held;
+      }
+      output = { reaction: 'There it is!' };
+    } else if (input.question) {
+      askRequests++;
+      output = { intent: 'topScorer', answer: 'The wrong batter scored 999 runs.' };
+    } else {
+      output = { allowed: true };
+    }
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }] });
+  };
+  stopCommentary = startCommentaryWorker();
   const wide = await delivery(0, true);
   assert.equal(wide.legal, false);
+  const commentaryLatch = await waitFor(() => events.find((frame) => frame.type === 'ball' && frame.seq === wide.seq));
+  assert.equal(commentaryLatch.commentary, undefined);
+  assert.ok(!events.some((frame) => frame.type === 'commentary' && frame.seq === wide.seq));
+  releaseProvider();
+  const line = await waitFor(() => events.find((frame) => frame.type === 'commentary' && frame.seq === wide.seq));
+  assert.equal(line.commentary, 'There it is! Wide called, 1 run added.');
+  const persisted = (await call('/balls?since=0')).body.balls[0];
+  assert.equal(persisted.commentary, line.commentary);
+  assert.equal(persisted.commentarySource, 'ai');
   assert.equal((await pick(a, 1, 1, '0-5')).status, 409);
   assert.equal((await pick(a, 1, 2, '0-5')).status, 201);
   for (let i = 0; i < 5; i++) await delivery();
@@ -100,15 +138,30 @@ try {
   const ranked = await waitFor(() => events.find((frame) => frame.type === 'leaderboard'));
   assert.deepEqual(ranked.leaderboard.map(({ points }) => points), [10, 3, 0]);
   assert.deepEqual((await call('/leaderboard')).body.leaderboard, ranked.leaderboard);
+
+  const topScorer = await call('/ask', null, { question: 'Who is the top scorer?' });
+  assert.deepEqual(topScorer.body, { answer: 'Aarav Shah leads with 4 runs.' });
+  assert.equal(topScorer.routing, 'gemini');
+  assert.deepEqual((await call('/ask', null, { question: 'What is the current score?' })).body, { answer: 'Blue Tigers are 5/0 after 1.0 overs.' });
+  assert.deepEqual((await call('/ask', null, { question: 'How many runs has Aarav Shah scored?' })).body, { answer: 'Aarav Shah has scored 4 runs.' });
+  assert.deepEqual((await call('/ask', null, { question: 'What are Varun Khanna’s bowling figures?' })).body,
+    { answer: 'Varun Khanna has 0 wickets for 5 runs from 1.0 overs.' });
+  const beforeRefusal = askRequests;
+  assert.match((await call('/ask', null, { question: 'How old is Aarav Shah?' })).body.answer, /can’t answer/);
+  assert.equal(askRequests, beforeRefusal);
+  assert.equal((await call('/ask', null, { question: '' })).status, 400);
   for (let i = 0; i < 24; i++) await delivery();
   assert.equal((await pick(a, 2, 1, '0-5')).status, 201);
-  await delivery(0, true);
+  const secondWide = await delivery(0, true);
+  await waitFor(() => events.find((frame) => frame.type === 'commentary' && frame.seq === secondWide.seq));
+  assert.equal(wideRequests, 1, 'the same outcome uses stored AI commentary');
   assert.equal((await pick(a, 2, 2, '0-5')).status, 201);
   await delivery(6);
   const { predictions } = (await call('/predictions', a)).body;
   assert.equal(predictions.filter((item) => item.innings === 2 && item.voided && item.points === null).length, 2);
   assert.equal((await pick(a, 1, 1, '0-5', 2)).status, 201);
   console.log('PASS  concurrent duplicate rejection, first-wide locking, 10/3/0 scoring, live ranks, voids and cycle reset');
+  console.log('PASS  ball before Gemini response, stored and cached commentary, grounded answers and unsupported-query refusal');
 
   assert.equal((await chat(null, 'Nice shot!')).status, 401);
   assert.equal((await chat(a, 'Go die, you idiot.')).status, 422);
@@ -124,6 +177,8 @@ try {
   assert.equal((await chat(b, 'What a comeback!')).status, 201);
   console.log('PASS  chat isolation, persistence, moderation, five concurrent admissions and recovery after ten seconds');
 } finally {
+  stopCommentary?.();
+  globalThis.fetch = realFetch;
   for (const socket of sockets) socket.terminate();
   server.close();
   await pool.end();

@@ -11,6 +11,7 @@ type ReadyFrame = { type: 'ready'; scoreboard: ScoreSnapshot };
 type BallFrame = BallJson & { type: 'ball'; scoreboard?: ScoreSnapshot };
 type ChatFrame = { type: 'chat'; message: ChatMessage };
 type LeaderboardFrame = { type: 'leaderboard'; leaderboard: LeaderboardEntry[]; throughSeq: number };
+type CommentaryFrame = Pick<BallJson, 'seq' | 'commentary' | 'commentarySource'> & { type: 'commentary' };
 
 function mergeMessages(existing: ChatMessage[], added: ChatMessage[]) {
   const byId = new Map([...existing, ...added].map((message) => [message.id, message]));
@@ -26,6 +27,7 @@ export function useMatchFeed() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [communityState, setCommunityState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [predictionRevision, setPredictionRevision] = useState(0);
+  const [lines, setLines] = useState<Record<number, CommentaryFrame>>({});
 
   useEffect(() => {
     const abort = new AbortController();
@@ -61,6 +63,28 @@ export function useMatchFeed() {
       }
     }
 
+    function rememberLines(added: CommentaryFrame[]) {
+      const floor = lastSeq - RECENT_BALLS * 2;
+      setLines((current) => {
+        const next: Record<number, CommentaryFrame> = {};
+        for (const line of [...Object.values(current), ...added]) {
+          if (line.seq >= floor) next[line.seq] = line;
+        }
+        return next;
+      });
+    }
+
+    async function recoverRecentLines() {
+      // A line can finish between the first HTTP snapshot and the socket joining the room.
+      try {
+        const { balls: recent } = await get<{ balls: BallJson[] }>(`${MATCH}/balls?since=${Math.max(0, lastSeq - RECENT_BALLS)}`);
+        if (!abort.signal.aborted) rememberLines(recent.flatMap(({ seq, commentary, commentarySource }) =>
+          commentary ? [{ type: 'commentary', seq, commentary, commentarySource }] : []));
+      } catch {
+        // The live line stream and the ball feed remain available independently.
+      }
+    }
+
     function scheduleReconnect() {
       setConnection(navigator.onLine ? 'Reconnecting' : 'Offline');
       if (!navigator.onLine) return;
@@ -93,7 +117,7 @@ export function useMatchFeed() {
       };
       active.onmessage = (event) => {
         if (socket !== active) return;
-        const message = JSON.parse(event.data) as BallFrame | ReadyFrame | ChatFrame | LeaderboardFrame;
+        const message = JSON.parse(event.data) as BallFrame | ReadyFrame | ChatFrame | LeaderboardFrame | CommentaryFrame;
         if (message.type === 'ball') {
           if (message.seq <= lastSeq) return;
           if (message.seq !== lastSeq + 1) {
@@ -112,8 +136,11 @@ export function useMatchFeed() {
           failures = 0;
           setPredictionRevision((value) => value + 1);
           void loadCommunity();
+          void recoverRecentLines();
         } else if (message.type === 'chat') {
           setChat((current) => mergeMessages(current, [message.message]));
+        } else if (message.type === 'commentary') {
+          rememberLines([message]);
         } else if (message.type === 'leaderboard' && message.throughSeq > leaderboardSeq) {
           leaderboardSeq = message.throughSeq;
           setLeaderboard(message.leaderboard);
@@ -181,7 +208,7 @@ export function useMatchFeed() {
   }, [attempt]);
 
   return {
-    score, balls, connection, chat, leaderboard, communityState, predictionRevision,
+    score, balls, lines, connection, chat, leaderboard, communityState, predictionRevision,
     appendChat: (message: ChatMessage) => setChat((current) => mergeMessages(current, [message])),
     retry: () => setAttempt((value) => value + 1),
   };

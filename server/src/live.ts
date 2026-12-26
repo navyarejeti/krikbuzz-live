@@ -3,6 +3,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { currentScoreboard, listBalls, NotFoundError, onBallCommitted, parseSince } from './matches';
 import { onChatPosted } from './chat';
 import { getLeaderboard } from './predictions';
+import { onCommentaryPosted } from './commentary';
 
 const REPLAY_PAGE = 200;
 const MAX_PENDING_BALLS = 2000;
@@ -132,6 +133,7 @@ export function attachLiveFeed(server: Server) {
     }
   });
   const unsubscribeChat = onChatPosted((message) => broadcast(message.matchId, { type: 'chat', message }));
+  const unsubscribeCommentary = onCommentaryPosted((line) => broadcast(line.matchId, { type: 'commentary', ...line }));
 
   const heartbeat = setInterval(() => {
     for (const socket of hub.clients) {
@@ -147,6 +149,7 @@ export function attachLiveFeed(server: Server) {
   hub.once('close', () => {
     unsubscribe();
     unsubscribeChat();
+    unsubscribeCommentary();
     clearInterval(heartbeat);
   });
 }

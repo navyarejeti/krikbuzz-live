@@ -5,6 +5,7 @@ import { BUCKETS } from '../game/prediction-rules';
 import { getLeaderboard, listPredictions, recordPrediction } from '../predictions';
 import { allowChatAttempt, listChat, saveChat } from '../chat';
 import { isChatAllowed, normalizeChatText } from '../moderation';
+import { askMatch } from '../ask';
 
 export const matchesRouter = Router();
 
@@ -73,6 +74,21 @@ matchesRouter.get('/:id/chat', async (req, res) => {
     return;
   }
   res.json({ messages: await listChat(req.params.id) });
+});
+
+matchesRouter.post('/:id/ask', async (req, res) => {
+  const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+  if (!question || question.length > 300 || question.includes('\0')) {
+    res.status(400).json({ error: 'Enter a question of 1–300 characters.' });
+    return;
+  }
+  try {
+    const { answer, routing } = await askMatch(String(req.params.id), question);
+    res.set('X-Ask-Routing', routing).json({ answer });
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+    res.status(404).json({ error: 'match not found' });
+  }
 });
 
 matchesRouter.post('/:id/chat', requireAuth, async (req, res) => {

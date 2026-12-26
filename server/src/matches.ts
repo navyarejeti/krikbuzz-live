@@ -21,6 +21,8 @@ export interface BallJson {
   batter: string;
   bowler: string;
   dismissed: string | null;
+  commentary?: string;
+  commentarySource?: 'ai' | 'fallback';
 }
 
 export class NotFoundError extends Error {}
@@ -79,6 +81,7 @@ function toBallJson(matchId: string, r: any): BallJson {
     batter: r.batter,
     bowler: r.bowler,
     dismissed: r.dismissed,
+    ...(r.commentary ? { commentary: r.commentary, commentarySource: r.commentary_source } : {}),
   };
 }
 
@@ -133,8 +136,8 @@ export async function playBall(matchId: string, rng: () => number = Math.random,
     const b = result.ball;
     const inserted = await client.query(
       `INSERT INTO balls (match_id, seq, cycle, innings, over, ball, legal, runs_off_bat,
-                          extra_type, extra_runs, wicket, batter, bowler, dismissed)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                          extra_type, extra_runs, wicket, batter, bowler, dismissed, commentary_pending)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, true)
        RETURNING *`,
       [matchId, seq, b.cycle, b.innings, b.over, b.ball, b.legal, b.runsOffBat,
         b.extraType, b.extraRuns, b.wicket, b.batter, b.bowler, b.dismissed],
@@ -172,6 +175,11 @@ export async function listBalls(matchId: string, since: number, through = Number
     [matchId, since, through, limit],
   );
   return rows.map((r) => toBallJson(matchId, r));
+}
+
+export async function pendingCommentary(): Promise<BallJson[]> {
+  const { rows } = await pool.query('SELECT * FROM balls WHERE commentary_pending ORDER BY match_id, seq LIMIT 25');
+  return rows.map((row) => toBallJson(row.match_id, row));
 }
 
 export async function listMatches() {

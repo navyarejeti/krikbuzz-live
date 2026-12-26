@@ -11,6 +11,9 @@ const RED = [
   'Varun Khanna', 'Harsh Bedi', 'Pranav Kulkarni', 'Om Trivedi', 'Manav Saxena',
 ];
 
+export const TEAM_NAMES = ['Blue Tigers', 'Red Falcons'];
+export const matchPlayers = [...BLUE, ...RED];
+
 // Innings 1: Blue Tigers bat, Red Falcons bowl. Innings 2 swaps the sides.
 export function sidesFor(innings: number): { batting: string[]; bowling: string[] } {
   const blue = { batting: BLUE, bowling: RED.slice(6) };

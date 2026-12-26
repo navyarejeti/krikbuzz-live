@@ -48,6 +48,8 @@ h1 span { color: #617063; font-size: .62em; }
 .delivery { border-top: 1px solid #e8ece3; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 23px; }
 .delivery-result { font-weight: 740; font-size: .92rem; }
 .delivery-players { color: #506157; font-size: .79rem; margin-top: 3px; }
+.delivery-commentary { color: #35483a; font-size: .84rem; margin-top: 5px; overflow-wrap: anywhere; }
+.deliveries:focus-visible { outline: 2px solid #2b6144; outline-offset: -3px; }
 .delivery-over { text-align: right; }
 .empty { color: #506157; padding: 17px 23px 25px; border-top: 1px solid #e8ece3; }
 button { margin-top: 16px; padding: 9px 16px; border: 0; border-radius: 8px; background: #d4f776; color: #203417; cursor: pointer; font: inherit; font-weight: 750; }
@@ -90,6 +92,9 @@ a:focus-visible, .fan-panel button:focus-visible, .fan-panel input:focus-visible
 .fan-panel input { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #adbbaa; border-radius: 8px; color: inherit; font: inherit; background: #fff; }
 .chat-form .actions { flex-wrap: nowrap; margin-block: 4px; }
 .account-form { display: grid; gap: 8px; }
+.ask-suggestions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.ask-suggestions button { font-size: .78rem; padding: 6px 9px; }
+.ask-answer { border-left: 3px solid #769647; padding: 8px 10px; background: #f2f6e9; }
 
 @media (max-width: 700px) {
   .fan-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }

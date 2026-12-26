@@ -44,6 +44,16 @@ CREATE TABLE IF NOT EXISTS balls (
 );
 CREATE INDEX IF NOT EXISTS balls_innings ON balls (match_id, cycle, innings);
 
+ALTER TABLE balls ADD COLUMN IF NOT EXISTS commentary_pending BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE balls ADD COLUMN IF NOT EXISTS commentary TEXT;
+ALTER TABLE balls ADD COLUMN IF NOT EXISTS commentary_source TEXT;
+CREATE INDEX IF NOT EXISTS balls_pending_commentary ON balls (match_id, seq) WHERE commentary_pending;
+
+CREATE TABLE IF NOT EXISTS commentary_templates (
+  delivery_key TEXT PRIMARY KEY,
+  line TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS predictions (
   match_id      TEXT NOT NULL REFERENCES matches(id),
   cycle         INT NOT NULL,
