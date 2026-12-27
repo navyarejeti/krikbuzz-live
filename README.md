@@ -1,7 +1,15 @@
 # Krikbuzz Live
 
-A real-time cricket match centre: live scoreboard, ball-by-ball feed, predictions, fan chat and AI commentary.
+A real-time cricket match centre with a live scoreboard, ball-by-ball AI commentary, over predictions, a leaderboard, fan chat and grounded match Q&A.
 Built for India AI Open Round 2 (Full Stack Developer, Build level).
+
+[Open the live match centre](https://krikbuzz-live-production-33b7137b.up.railway.app/)
+
+## Demo walkthrough
+
+1. Open the match centre in two tabs. Disconnect and reconnect one tab to see it catch up from its last delivery.
+2. Create a fan account. Pick a runs bucket for the next over and watch the leaderboard update after the over completes.
+3. Send a friendly fan chat message. In **Ask the match**, try “Who is the top scorer?” and “What will the next ball be?” to see a data-backed answer and an unsupported-question response.
 
 ## Structure
 
@@ -15,10 +23,10 @@ scripts/   contract checks against a running server
 
 ```bash
 cd server
-npm install
+npm ci
 cp .env.example .env   # fill in DATABASE_URL, JWT_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD
 npm run dev            # open http://localhost:4000 for the match centre
-npm test               # cricket rules: scoreboard, overs, innings, wickets
+npm test               # cricket rules, prediction scoring and moderation
 ```
 
 The demo match starts on its own when the server starts. Set `SIMULATOR_ENABLED=false` to turn it off locally. On Railway, build and start from `server/` with `npm run build` and `npm start`. The build includes the match centre and uses the same public origin for the page, API and WebSocket.
@@ -29,10 +37,15 @@ The demo match starts on its own when the server starts. Set `SIMULATOR_ENABLED=
 API=http://localhost:4000 ADMIN_EMAIL=... ADMIN_PASSWORD=... ./scripts/contract.sh
 node scripts/ws-check.mjs http://localhost:4000
 # Use a dedicated local Postgres database, with no production data.
+npm --prefix server run build
 KRIKBUZZ_TEST_DATABASE_URL=postgres://... node server/test/fan-integration.mjs
 ```
 
 The WebSocket check opens 50 viewers plus a reconnecting viewer. It verifies sequence order, publish-to-receive latency (using synced test/server clocks), and replay against the REST history.
+
+## What would change at 100,000 viewers
+
+The current deployment uses one WebSocket hub. Outbound bandwidth, concurrent socket memory and reconnect bursts would be the first things to measure. Multiple hubs could subscribe to a Redis channel and broadcast each committed delivery to their own clients. PostgreSQL would remain the source of truth for replay. Recent delivery caching and jittered retries would reduce database load when many viewers reconnect together.
 
 ## Endpoints
 
